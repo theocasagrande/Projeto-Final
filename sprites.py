@@ -55,6 +55,27 @@ def distance_to_group(sprite, group):
         return smallestdistance, None
 
 
+# Funções auxiliares para melhorar coesão e abstração de sprites
+def update_image_and_rect(sprite, new_image):
+
+    old_center = new_image.get_rect().center
+    sprite.image = new_image
+    sprite.rect = sprite.image.get_rect()
+    sprite.rect.center = old_center
+
+
+def apply_facing_direction(sprite, new_image):
+  
+    if not sprite.facing_right:
+        return pygame.transform.flip(new_image, True, False)
+    return new_image
+
+
+def update_facing_from_player(sprite, player):
+    delta_x = player.pos.x - sprite.pos.x
+    sprite.facing_right = delta_x >= 0
+
+
 class Skeleton(pygame.sprite.Sprite):
     #Função Construtora
     def __init__(self, x, y, state, player, game_walls, assets):
@@ -155,19 +176,15 @@ class Skeleton(pygame.sprite.Sprite):
         if self.state == 'attack':
             self.vel = vec(0, 0)
             self.acc = vec(0, 0)
-            delta_x = self.player.pos.x - self.pos.x
-            self.facing_right = delta_x >= 0
+            update_facing_from_player(self, self.player)
 
             now = pygame.time.get_ticks()
             if now - self.last_update > self.frame_rate:
                 self.last_update = now
                 if self.current_attack_frame < len(self.attack_frames):
-                    self.image = self.attack_frames[self.current_attack_frame]
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
+                    frame_image = self.attack_frames[self.current_attack_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_attack_frame += 1
                 else:
                     self.current_attack_frame = 0
@@ -178,21 +195,17 @@ class Skeleton(pygame.sprite.Sprite):
         if self.state == 'hurt':
             self.vel = vec(0, 0)
             self.acc = vec(0, 0)
+            update_facing_from_player(self, self.player)
             now = pygame.time.get_ticks()
-            delta_x = self.player.pos.x - self.pos.x
-            self.facing_right = delta_x >= 0
             if now - self.last_update > self.frame_rate:
                 self.last_update = now
                 if self.current_hurt_frame >= len(self.hurt_frames):
                     self.state = 'idle'
                     self.current_hurt_frame = 0
-                self.image = self.hurt_frames[self.current_hurt_frame]
+                frame_image = self.hurt_frames[self.current_hurt_frame]
+                frame_image = apply_facing_direction(self, frame_image)
+                update_image_and_rect(self, frame_image)
                 self.current_hurt_frame += 1
-                if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                old_center = self.rect.center
-                self.rect = self.image.get_rect()
-                self.rect.center = old_center
                 self.hit_rect.centerx = self.pos.x
                 self.hit_rect.centery = self.pos.y
                 self.rect.center = self.hit_rect.center
@@ -203,43 +216,29 @@ class Skeleton(pygame.sprite.Sprite):
             if self.state == 'idle':
                 self.vel = vec(0, 0)
                 self.acc = vec(0, 0)
-                delta_x = self.player.pos.x - self.pos.x
-                if delta_x < 0:
-                    self.facing_right = False
-                else: 
-                    self.facing_right = True
+                update_facing_from_player(self, self.player)
                 now = pygame.time.get_ticks()
                 if now - self.last_update > self.frame_rate:
                     self.last_update = now
                     if self.current_frame >= len(self.animation_frames):
                         self.current_frame = 0
-                    self.image = self.animation_frames[self.current_frame]
+                    frame_image = self.animation_frames[self.current_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_frame += 1
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
             elif self.state == 'move':
                 self.vel = vec(0, 0)
                 self.acc = vec(0, 0)
-                delta_x = self.player.pos.x - self.pos.x
-                if delta_x < 0:
-                    self.facing_right = False
-                else: 
-                    self.facing_right = True
+                update_facing_from_player(self, self.player)
                 now = pygame.time.get_ticks()
                 if now - self.last_update > self.frame_rate:
                     self.last_update = now
                     if self.current_walk_frame >= len(self.walk_frames):
                         self.current_walk_frame = 0
-                    self.image = self.walk_frames[self.current_walk_frame]
+                    frame_image = self.walk_frames[self.current_walk_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_walk_frame += 1
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
         
         self.rect.center = self.pos
         self.hit_rect.centerx = self.pos.x
@@ -301,7 +300,8 @@ class SkeletonArcher(pygame.sprite.Sprite):
     
         # Se a distancia entre o esqueleto arqueiro e o player for menor que 10 tiles, 
         # o esqueleto arqueiro atira uma flecha e ativa a animação de ataque dele.
-        # A flecha é atirada uma vez a cada 3 segundos
+        # A flecha é atirada uma vez a cada 3 
+        
         if self.state != 'death':
             if distance_to(self.player, self) <= 10*TILESIZE:
                 self.state = 'attack'
@@ -314,19 +314,15 @@ class SkeletonArcher(pygame.sprite.Sprite):
         if self.state == 'attack':
             self.vel = vec(0, 0)
             self.acc = vec(0, 0)
-            delta_x = self.player.pos.x - self.pos.x
-            self.facing_right = delta_x >= 0
+            update_facing_from_player(self, self.player)
 
             now = pygame.time.get_ticks()
             if now - self.last_update > self.frame_rate:
                 self.last_update = now
                 if self.current_attack_frame < len(self.attack_frames):
-                    self.image = self.attack_frames[self.current_attack_frame]
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
+                    frame_image = self.attack_frames[self.current_attack_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_attack_frame += 1
                 else:
                     self.current_attack_frame = 0
@@ -338,23 +334,16 @@ class SkeletonArcher(pygame.sprite.Sprite):
             if self.state == 'idle':
                 self.vel = vec(0, 0)
                 self.acc = vec(0, 0)
-                delta_x = self.player.pos.x - self.pos.x
-                if delta_x < 0:
-                    self.facing_right = False
-                else: 
-                    self.facing_right = True
+                update_facing_from_player(self, self.player)
                 now = pygame.time.get_ticks()
                 if now - self.last_update > self.frame_rate:
                     self.last_update = now
                     self.current_frame += 1
                     if self.current_frame >= len(self.animation_frames):
                         self.current_frame = 0
-                    self.image = self.animation_frames[self.current_frame]
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
+                    frame_image = self.animation_frames[self.current_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
         
 
         #Atualiza posição dos rects
@@ -549,19 +538,15 @@ class EliteOrc(pygame.sprite.Sprite):
         if self.state == 'attack':
             self.vel = vec(0, 0)
             self.acc = vec(0, 0)
-            delta_x = self.player.pos.x - self.pos.x
-            self.facing_right = delta_x >= 0
+            update_facing_from_player(self, self.player)
 
             now = pygame.time.get_ticks()
             if now - self.last_update > self.frame_rate:
                 self.last_update = now
                 if self.current_attack_frame < len(self.attack_frames):
-                    self.image = self.attack_frames[self.current_attack_frame]
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
+                    frame_image = self.attack_frames[self.current_attack_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_attack_frame += 1
                 else:
                     self.current_attack_frame = 0
@@ -598,21 +583,17 @@ class EliteOrc(pygame.sprite.Sprite):
         if self.state == 'hurt':
             self.vel = vec(0, 0)
             self.acc = vec(0, 0)
+            update_facing_from_player(self, self.player)
             now = pygame.time.get_ticks()
-            delta_x = self.player.pos.x - self.pos.x
-            self.facing_right = delta_x >= 0
             if now - self.last_update > self.frame_rate:
                 self.last_update = now
                 if self.current_hurt_frame >= len(self.hurt_frames):
                     self.state = 'idle'
                     self.current_hurt_frame = 0
-                self.image = self.hurt_frames[self.current_hurt_frame]
+                frame_image = self.hurt_frames[self.current_hurt_frame]
+                frame_image = apply_facing_direction(self, frame_image)
+                update_image_and_rect(self, frame_image)
                 self.current_hurt_frame += 1
-                if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                old_center = self.rect.center
-                self.rect = self.image.get_rect()
-                self.rect.center = old_center
                 self.hit_rect.centerx = self.pos.x
                 self.hit_rect.centery = self.pos.y
                 self.rect.center = self.hit_rect.center
@@ -623,43 +604,29 @@ class EliteOrc(pygame.sprite.Sprite):
             if self.state == 'idle':
                 self.vel = vec(0, 0)
                 self.acc = vec(0, 0)
-                delta_x = self.player.pos.x - self.pos.x
-                if delta_x < 0:
-                    self.facing_right = False
-                else: 
-                    self.facing_right = True
+                update_facing_from_player(self, self.player)
                 now = pygame.time.get_ticks()
                 if now - self.last_update > self.frame_rate:
                     self.last_update = now
                     if self.current_frame >= len(self.animation_frames):
                         self.current_frame = 0
-                    self.image = self.animation_frames[self.current_frame]
+                    frame_image = self.animation_frames[self.current_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_frame += 1
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
             elif self.state == 'move':
                 self.vel = vec(0, 0)
                 self.acc = vec(0, 0)
-                delta_x = self.player.pos.x - self.pos.x
-                if delta_x < 0:
-                    self.facing_right = False
-                else: 
-                    self.facing_right = True
+                update_facing_from_player(self, self.player)
                 now = pygame.time.get_ticks()
                 if now - self.last_update > self.frame_rate:
                     self.last_update = now
                     if self.current_walk_frame >= len(self.walk_frames):
                         self.current_walk_frame = 0
-                    self.image = self.walk_frames[self.current_walk_frame]
+                    frame_image = self.walk_frames[self.current_walk_frame]
+                    frame_image = apply_facing_direction(self, frame_image)
+                    update_image_and_rect(self, frame_image)
                     self.current_walk_frame += 1
-                    if not self.facing_right:
-                        self.image = pygame.transform.flip(self.image, True, False)
-                    old_center = self.rect.center
-                    self.rect = self.image.get_rect()
-                    self.rect.center = old_center
         
         self.rect.center = self.pos
         self.hit_rect.centerx = self.pos.x
